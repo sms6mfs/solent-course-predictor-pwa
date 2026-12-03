@@ -70,3 +70,27 @@ The course builder supports custom start and finish positions in addition to GPX
 - Current set is treated as the direction the water is going **TO**. Example: current set 000 means the water flows north.
 - Internally, current is used directly as a TO vector. Wind is only converted to a TO vector where needed; TWA and leg classification use TWD as wind-FROM.
 - A leg bearing close to TWD is classified as upwind. A leg bearing close to TWD + 180 is classified as downwind.
+
+
+## Ground wind and local water wind
+
+GWD/GWS inputs describe wind relative to the ground. Polar speeds and sailing
+headings use wind relative to the water: convert wind FROM to an east/north TO
+vector, subtract the current TO vector, then convert back to wind FROM.
+Static prediction uses its selected leg current. Simulation selects each leg's
+mode with local water wind, and forward/reverse routing actions recalculate
+water wind from the local current at each state. The reaching solver shares
+the same conversion. Original ground wind inputs remain unchanged.
+
+Near-miss waypoint snapping, land checks and impossible-CTS handling retain
+their existing behavior.
+
+Run focused numerical regression tests with Node.js (no packages required):
+
+```bash
+node --test tests/wind-regression.test.cjs
+```
+
+These tests exercise source functions and the active prediction/simulation
+entry points in isolation. UI, actual device GPS and full route searches still
+require browser/device checks.

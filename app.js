@@ -5318,11 +5318,10 @@ if(typeof predict === 'function' && !predict.__selectedCurrentWrapped){
       const from = course[i], to = course[i+1];
       const dist = distanceNm(from, to);
       const brg = bearingDeg(from, to);
-      const signed = norm180(brg - inputs.twd);
-      const mode = legMode(Math.abs(signed));
-
       const current = staticLegCurrentFor(from, to, i, t);
-      const legInputs = inputsWithCurrent(inputs, current);
+      const legInputs = waterWindInputs(inputsWithCurrent(inputs, current), current);
+      const signed = norm180(brg - legInputs.twd);
+      const mode = legMode(Math.abs(signed));
 
       const target = targetFor(mode, legInputs, signed);
       const sol = mode === 'reach'
@@ -6254,7 +6253,11 @@ function crs2SegmentHit(a, b, mark, radiusNm){
 }
 
 function crs2Actions(p, mark, mode, target, inputs, current){
+  // Callers retain ground wind; convert once using this state's local current.
+  // The same action generator serves forward and reverse routing.
+  inputs = waterWindInputs(inputs, current);
   const bearing = bearingDeg(p, mark);
+  target = targetFor(mode, inputs, norm180(bearing - inputs.twd));
   const actions = [];
 
   if(mode === 'reach'){
@@ -7306,9 +7309,11 @@ if(typeof simulateCourse === 'function' && !simulateCourse.__deterministicReachW
     for(let i=0; i<courseClone.length-1; i++){
       const to = courseClone[i+1];
       const bearing = bearingDeg(state, to);
-      const signed = norm180(bearing - inputs.twd);
+      const localInputs = waterWindInputs(inputs,
+        selectedCurrentAtPosition(state.lat, state.lon, simTime));
+      const signed = norm180(bearing - localInputs.twd);
       const mode = legMode(Math.abs(signed));
-      const target = targetFor(mode, inputs, signed);
+      const target = targetFor(mode, localInputs, signed);
       const legStart = new Date(simTime.getTime());
 
       let r;
@@ -7654,11 +7659,9 @@ function selectedCurrentAtPosition(lat, lon, time){
   };
 }
 
-function waterWindAtPosition(lat, lon, time, inputs){
-  // For now, GWD/GWS are entered as ground-referenced wind.
-  // Convert ground wind vector TO, subtract water/current vector TO, convert back to FROM.
-  // If you later decide inputs are already water true wind, this function can be bypassed.
-  const current = selectedCurrentAtPosition(lat, lon, time);
+function waterWindFromCurrent(inputs, current){
+  // GWD/GWS are ground-referenced. Both vectors use east/north knots:
+  // water-relative air velocity = ground-relative air velocity - current.
   const groundWindTo = vecFrom(norm360(inputs.twd + 180), inputs.tws);
   const waterWindTo = {
     x: groundWindTo.x - (current.east ?? currentToVector(current.set, current.drift).x),
@@ -7668,6 +7671,15 @@ function waterWindAtPosition(lat, lon, time, inputs){
   const windTo = norm360(Math.atan2(waterWindTo.x, waterWindTo.y) * DEG);
   const twd = norm360(windTo + 180);
   return {twd, tws, current};
+}
+
+function waterWindInputs(groundInputs, current){
+  const wind = waterWindFromCurrent(groundInputs, current);
+  return {...groundInputs, twd:wind.twd, tws:wind.tws};
+}
+
+function waterWindAtPosition(lat, lon, time, inputs){
+  return waterWindFromCurrent(inputs, selectedCurrentAtPosition(lat, lon, time));
 }
 
 function reachBspForHeading(headingToMark, inputs, localWind){

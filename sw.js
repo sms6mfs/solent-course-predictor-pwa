@@ -1,4 +1,4 @@
-const CACHE='solent-course-predictor-reach-curved-aimpoint';
+const CACHE='solent-course-predictor-consistent-water-wind-v1';
 const ASSETS=[
   './',
   './index.html',
